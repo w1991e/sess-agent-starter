@@ -1,5 +1,6 @@
-# Starter CI: the files install and parse on the supported Node versions, and they are byte-identical
-# to the create-agent template in w1991e/sess-sdk (the single source; check-parity.mjs there).
+# Starter CI: the files install and parse on the supported Node versions, they are byte-identical
+# to the create-agent template in w1991e/sess-sdk (the single source; check-parity.mjs there), and
+# they carry no internal process reference (sess-sdk's public source check).
 # No secrets: nothing here calls Sess or the weather services.
 name: ci
 on:
@@ -48,6 +49,8 @@ jobs:
         with:
           path: starter
           persist-credentials: false
+          # The commit-message check below reads this pull request's own commits.
+          fetch-depth: 0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: w1991e/sess-sdk
@@ -59,3 +62,15 @@ jobs:
           node-version: '24'
       - name: Byte parity with the create-agent template at sess-sdk master
         run: node sess-sdk/create-agent/scripts/check-parity.mjs starter
+      # The same check sess-sdk runs on itself: no internal process reference in a tracked file
+      # (a file named exactly NOTICE excepted), nor in this pull request's own commit messages.
+      - name: Public source check of the tracked files
+        working-directory: starter
+        run: node ../sess-sdk/scripts/check-packed-hygiene.mjs --tracked
+      - name: Public source check of this pull request's commit messages
+        if: github.event_name == 'pull_request'
+        working-directory: starter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node ../sess-sdk/scripts/check-packed-hygiene.mjs --messages "$BASE_SHA..$HEAD_SHA"
